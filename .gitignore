@@ -38,3 +38,6 @@ __pycache__/
 # 服务端运行日志
 server/*.log
 server/*.err
+
+# Claude Code 本地设置
+.claude/
