@@ -7,6 +7,7 @@
 import asyncio
 import json
 import statistics
+import sys
 import time
 
 import httpx
@@ -15,8 +16,8 @@ import websockets
 BASE = "http://127.0.0.1:8080"
 WS = "ws://127.0.0.1:8080/ws/web"
 DEVICE = "6c8e52f62d4b4ed4a19816e87a679717"
-INTERVAL = 1.5
-FRAMES = 10
+INTERVAL = float(sys.argv[1]) if len(sys.argv) > 1 else 1.5
+FRAMES = int(sys.argv[2]) if len(sys.argv) > 2 else 10
 TIMEOUT = 6.0
 
 

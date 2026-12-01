@@ -9,6 +9,7 @@
         <el-radio-button :value="3000">慢</el-radio-button>
         <el-radio-button :value="1500">标准</el-radio-button>
         <el-radio-button :value="800">快</el-radio-button>
+        <el-radio-button :value="0">超快</el-radio-button>
       </el-radio-group>
 
       <span v-if="autoOn && refreshing" class="spinner"></span>

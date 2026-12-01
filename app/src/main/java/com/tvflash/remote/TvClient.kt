@@ -27,7 +27,8 @@ class TvClient(
     private val handler = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
     private var manualClose = false
-    private var lastSnapshotRequestAt = 0L
+    private var lastSnapshotAt = 0L
+    private var snapshotPending = false
 
     private val reconnect = Runnable { connectInternal() }
 
@@ -105,10 +106,24 @@ class TvClient(
         }
     }
 
+    /** 系统对无障碍截图有约 1s 的最小间隔（过密会返回错误码 3）。
+     *  不足间隔的请求不丢弃，排队延迟执行，把节奏钳制在系统允许的上限。 */
     private fun sendSnapshot() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSnapshotRequestAt < SNAPSHOT_MIN_INTERVAL_MS) return
-        lastSnapshotRequestAt = now
+        val wait = SNAPSHOT_MIN_INTERVAL_MS - (now - lastSnapshotAt)
+        if (wait <= 0L) {
+            doSnapshot()
+        } else if (!snapshotPending) {
+            snapshotPending = true
+            handler.postDelayed({
+                snapshotPending = false
+                doSnapshot()
+            }, wait)
+        }
+    }
+
+    private fun doSnapshot() {
+        lastSnapshotAt = SystemClock.elapsedRealtime()
         val service = ScreenCaptureService.instance ?: return
         service.captureScreen { bmp ->
             if (bmp == null) return@captureScreen
@@ -150,7 +165,7 @@ class TvClient(
 
     companion object {
         private const val RECONNECT_DELAY_MS = 3000L
-        private const val SNAPSHOT_MIN_INTERVAL_MS = 500L
+        private const val SNAPSHOT_MIN_INTERVAL_MS = 1000L
         private const val MAX_IMAGE_WIDTH = 1280
         private const val IMAGE_QUALITY = 70
     }
