@@ -2,11 +2,14 @@ package com.tvflash.remote
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.Point
 import android.media.AudioManager
 import android.os.Build
 import android.view.Display
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 
 class ScreenCaptureService : AccessibilityService() {
@@ -14,6 +17,21 @@ class ScreenCaptureService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        resumeKeepAlive()
+    }
+
+    /** 进程被杀后系统会因无障碍自动重绑本服务——借此顺带拉起 WS 连接，实现自愈。 */
+    private fun resumeKeepAlive() {
+        val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+        val url = prefs.getString("url", "").orEmpty()
+        val token = prefs.getString("token", "").orEmpty()
+        if (url.isEmpty() || token.isEmpty()) return
+        val intent = Intent(this, KeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -52,10 +70,21 @@ class ScreenCaptureService : AccessibilityService() {
         )
     }
 
-    fun tap(x: Float, y: Float): Boolean {
+    fun tap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 80L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val ok = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                android.util.Log.d("TvFlash", "gesture completed")
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                android.util.Log.e("TvFlash", "gesture CANCELLED")
+            }
+        }, null)
+        android.util.Log.d("TvFlash", "dispatch tap($x,$y,d=$durationMs) queued=$ok")
+        return ok
     }
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean {
@@ -67,17 +96,29 @@ class ScreenCaptureService : AccessibilityService() {
         return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
-    fun tapNormalized(nx: Float, ny: Float): Boolean {
-        val dm = resources.displayMetrics
-        return tap(nx * dm.widthPixels, ny * dm.heightPixels)
+    /** 真实屏幕尺寸（含系统栏）；截图是整屏，注入必须用同一坐标系。 */
+    private fun realScreenSize(): Pair<Int, Int> {
+        val wm = getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.maximumWindowMetrics.bounds
+            return b.width() to b.height()
+        }
+        val p = Point()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealSize(p)
+        return p.x to p.y
+    }
+
+    fun tapNormalized(nx: Float, ny: Float, durationMs: Long = 80L): Boolean {
+        val (w, h) = realScreenSize()
+        val ok = tap(nx * w, ny * h, durationMs)
+        android.util.Log.d("TvFlash", "tapNormalized($nx,$ny) screen=${w}x${h} ok=$ok")
+        return ok
     }
 
     fun swipeNormalized(nx1: Float, ny1: Float, nx2: Float, ny2: Float, durationMs: Long): Boolean {
-        val dm = resources.displayMetrics
-        return swipe(
-            nx1 * dm.widthPixels, ny1 * dm.heightPixels,
-            nx2 * dm.widthPixels, ny2 * dm.heightPixels, durationMs
-        )
+        val (w, h) = realScreenSize()
+        return swipe(nx1 * w, ny1 * h, nx2 * w, ny2 * h, durationMs)
     }
 
     fun systemKey(key: String): Boolean {

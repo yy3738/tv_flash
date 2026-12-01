@@ -1,6 +1,7 @@
 package com.tvflash.remote
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -74,6 +75,7 @@ class TvClient(
     }
 
     private fun handleCommand(text: String) {
+        android.util.Log.d("TvFlash", "cmd: $text")
         val obj = try {
             JSONObject(text)
         } catch (e: Exception) {
@@ -84,7 +86,11 @@ class TvClient(
             "tap" -> {
                 val x = obj.optDouble("x", -1.0).toFloat()
                 val y = obj.optDouble("y", -1.0).toFloat()
-                if (x >= 0f && y >= 0f) ScreenCaptureService.instance?.tapNormalized(x, y)
+                val d = obj.optLong("durationMs", 80L)
+                if (x >= 0f && y >= 0f) {
+                    val ok = ScreenCaptureService.instance?.tapNormalized(x, y, d)
+                    android.util.Log.d("TvFlash", "tap($x,$y,d=$d) -> $ok")
+                }
             }
             "swipe" -> {
                 val x1 = obj.optDouble("x1", 0.0).toFloat()
@@ -112,13 +118,21 @@ class TvClient(
             } else {
                 bmp
             }
+            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            scaled.compress(format, IMAGE_QUALITY, out)
             if (scaled !== bmp) scaled.recycle()
             val data = out.toByteArray()
-            val payload = ByteArray(data.size + 1)
+            // 帧头：[0x01=快照][0x02=WebP][data]
+            val payload = ByteArray(data.size + 2)
             payload[0] = 0x01
-            System.arraycopy(data, 0, payload, 1, data.size)
+            payload[1] = 0x02
+            System.arraycopy(data, 0, payload, 2, data.size)
             ws?.send(ByteString.of(*payload))
         }
     }
@@ -138,6 +152,6 @@ class TvClient(
         private const val RECONNECT_DELAY_MS = 3000L
         private const val SNAPSHOT_MIN_INTERVAL_MS = 500L
         private const val MAX_IMAGE_WIDTH = 1280
-        private const val JPEG_QUALITY = 65
+        private const val IMAGE_QUALITY = 70
     }
 }

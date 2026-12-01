@@ -17,6 +17,12 @@
 
 ---
 
+## 0.5 触摸屏检查（决定遥控能否成立，最高优先）
+
+| 项 | 操作 | 通过标准 | 失败怎么办 |
+|---|---|---|---|
+| 触摸屏 | `adb shell getevent -pl` 输出中含 `ABS_MT` 类事件；`adb shell pm list features` 含 `android.hardware.touchscreen` | 存在触摸屏 | **无触摸屏 → `dispatchGesture` 会直接 CANCELLED（见 ADR-0004）**，"点坐标"方案不可用，需评估无障碍节点点击等备选方案 |
+
 ## 1. 无障碍服务能否开启
 
 - **测什么**：第三方 App 能否声明并启用 `AccessibilityService`。

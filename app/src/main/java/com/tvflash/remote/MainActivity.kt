@@ -47,6 +47,13 @@ class MainActivity : Activity() {
         }
 
         findViewById<Button>(R.id.btnSnap).setOnClickListener { localSnapshot() }
+
+        // 已配置过则自动拉起常驻连接（打开 App 即恢复，无需手动点保存）
+        if (prefs.getString("url", "").orEmpty().isNotEmpty() &&
+            prefs.getString("token", "").orEmpty().isNotEmpty()
+        ) {
+            startKeepAlive()
+        }
     }
 
     override fun onResume() {

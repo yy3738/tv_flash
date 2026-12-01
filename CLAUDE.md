@@ -60,15 +60,16 @@ D:/Android/gradle-8.7/bin/gradle.bat assembleDebug
 
 ## 本机模拟器（重要坑，已踩过）
 
-- AVD `tv30`（Android 11 / API 30），镜像 `system-images;android-30;google_apis;x86_64`
+- AVD `tv30c`（**pixel_4 设备定义，带触摸屏**）。旧的 `tv30` 用 TV 定义 `tv_1080p`，**无触摸屏**，`dispatchGesture` 会全部 CANCELLED，只能验布局不能验遥控（见 ADR-0004）
+- 镜像 `system-images;android-30;google_apis;x86_64`
 - 加速驱动已装 **AEHD**（`extras;google;Android_Emulator_Hypervisor_Driver`，需管理员运行 silent_install.bat）
 - **必须用 ANGLE + 禁用 Vulkan 启动**，否则 Intel 核显上窗口反复卡死（Vulkan 是元凶，swiftshader 又慢到开不了机）：
 
 ```
-emulator -avd tv30 -port 5556 -no-snapshot-load -no-boot-anim -gpu angle_indirect -feature -Vulkan
+emulator -avd tv30c -port 5556 -no-snapshot-load -no-boot-anim -gpu angle_indirect -feature -Vulkan
 ```
 
-- AVD 已调为 1280x720 / 2G RAM / 无设备边框（`~/.android/avd/tv30.avd/config.ini`）
+- AVD 已调为 1280x720 / 2G RAM / 无设备边框（`~/.android/avd/tv30c.avd/config.ini`）
 - 模拟器访问宿主机服务：`adb reverse tcp:8080 tcp:8080`，电视端地址填 `http://127.0.0.1:8080`
 - adb 开无障碍：`settings put secure enabled_accessibility_services com.tvflash.remote/com.tvflash.remote.ScreenCaptureService` + `accessibility_enabled 1`
 - 注意：`pm clear` 会重置无障碍且可能留下"崩溃标记"（dumpsys accessibility 可见 Crashed services），需**冷启动模拟器**清除；**不要用 guest reboot**（会卡死 system），要重启就杀进程冷启动
@@ -98,7 +99,8 @@ web/  Web 前端
 
 ## 关键约束（重要）
 
-- **坐标归一化（0~1）跨端传输**，电视端按自身分辨率换算；4K 真机与 720p 模拟器通用，绝不允许传绝对像素
+- **坐标归一化（0~1）跨端传输**；电视端必须用**真实屏幕尺寸**（`WindowManager` bounds，含系统栏）换算，勿用 `resources.displayMetrics`（扣系统栏会偏移），绝不允许传绝对像素
+- **`dispatchGesture` 需要设备有触摸屏**：模拟器必须用像素类设备定义（pixel_4）；**电视真机可能没有触摸屏**（真机必验，见 ADR-0004）
 - **截图与注入依赖无障碍服务**（takeScreenshot 需 API 30、dispatchGesture 需 API 24），一次启用重启仍有效；不要改用 MediaProjection（每次重启要授权，见 ADR-0003）
 - **无 root 无法给第三方 App 注入方向键**，遥控 = 看快照点坐标 + 全局键（返回/主页/音量）
 - 快照在电视端**缩放 ≤1280、JPEG q65、500ms 节流**；前端慢刷是**串行循环**（收到上一张才要下一张），流量 15~60KB/s

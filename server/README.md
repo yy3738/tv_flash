@@ -47,3 +47,17 @@ python test_refresh.py    # 慢刷 10 帧压测（需服务与电视端运行）
 ## 前端静态资源
 
 Vue 构建产物放到 `server/web_dist/`（或设 `TVFLASH_WEB`），启动后由 `/` 托管。
+
+## Docker 部署（NAS）
+
+```bash
+# 1. 先构建前端（产出 server/web_dist）
+cd ../web && npm run build && cd ../server
+
+# 2. 构建镜像并启动（在仓库根目录，含 docker-compose.yml）
+docker compose up -d --build
+```
+
+- 数据库在 `./data/tvflash.db`（卷挂载到容器 `/data`）；
+- 账号 / 密钥在 `docker-compose.yml` 的环境变量里改；
+- 需要域名 + HTTPS 时参考根目录 `Caddyfile.example` 反代（WebSocket 自动支持）；内网 / ZeroTier 直连 8080 即可。

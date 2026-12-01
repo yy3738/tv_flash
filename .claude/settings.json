@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "C:\\Users\\JSWPC2024101201\\.android\\avd\\tv30c.avd"
+    ],
+    "allow": [
+      "Read(//c/Users/JSWPC2024101201/AppData/Local/Temp/**)"
+    ]
+  }
+}

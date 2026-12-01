@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
-from .auth import ensure_admin, hash_token, new_token, verify_password
+from .auth import ensure_admin, hash_password, hash_token, new_token, verify_password
 from .config import SECRET_KEY, WEB_DIST
 from .db import db, init_db
 from .hub import Hub
@@ -29,6 +29,37 @@ def require_login(request: Request) -> str:
     return uid
 
 
+# ---------------- 登录限流（进程内固定窗口） ----------------
+
+_LOGIN_FAILS: dict = {}
+LOGIN_WINDOW = 60.0
+LOGIN_MAX_FAILS = 5
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _login_blocked(ip: str) -> bool:
+    rec = _LOGIN_FAILS.get(ip)
+    if rec is None:
+        return False
+    fails, window_start = rec
+    if time.time() - window_start > LOGIN_WINDOW:
+        _LOGIN_FAILS.pop(ip, None)
+        return False
+    return fails >= LOGIN_MAX_FAILS
+
+
+def _record_login_fail(ip: str) -> None:
+    rec = _LOGIN_FAILS.get(ip)
+    now = time.time()
+    if rec is not None and now - rec[1] <= LOGIN_WINDOW:
+        _LOGIN_FAILS[ip] = (rec[0] + 1, rec[1])
+    else:
+        _LOGIN_FAILS[ip] = (1, now)
+
+
 # ---------------- REST ----------------
 
 class LoginIn(BaseModel):
@@ -40,8 +71,16 @@ class DeviceIn(BaseModel):
     name: str
 
 
+class PasswordIn(BaseModel):
+    old_password: str
+    new_password: str
+
+
 @app.post("/api/login")
 def login(body: LoginIn, request: Request):
+    ip = _client_ip(request)
+    if _login_blocked(ip):
+        raise HTTPException(status_code=429, detail="尝试过于频繁，请稍后再试")
     with db() as conn:
         row = conn.execute(
             "SELECT id, password_hash FROM sys_account "
@@ -49,7 +88,9 @@ def login(body: LoginIn, request: Request):
             (body.username,),
         ).fetchone()
     if row is None or not verify_password(body.password, row["password_hash"]):
-        raise HTTPException(status_code=401, detail="invalid credentials")
+        _record_login_fail(ip)
+        raise HTTPException(status_code=401, detail="账号或密码错误")
+    _LOGIN_FAILS.pop(ip, None)
     request.session["uid"] = row["id"]
     return {"ok": True}
 
@@ -57,6 +98,25 @@ def login(body: LoginIn, request: Request):
 @app.post("/api/logout")
 def logout(request: Request):
     request.session.clear()
+    return {"ok": True}
+
+
+@app.post("/api/password")
+def change_password(body: PasswordIn, request: Request):
+    uid = require_login(request)
+    if len(body.new_password) < 6:
+        raise HTTPException(status_code=400, detail="新密码至少 6 位")
+    with db() as conn:
+        row = conn.execute(
+            "SELECT password_hash FROM sys_account WHERE id=? AND deleted=1",
+            (uid,),
+        ).fetchone()
+        if row is None or not verify_password(body.old_password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="旧密码错误")
+        conn.execute(
+            "UPDATE sys_account SET password_hash=?, update_time=? WHERE id=?",
+            (hash_password(body.new_password), int(time.time() * 1000), uid),
+        )
     return {"ok": True}
 
 
@@ -136,6 +196,7 @@ async def ws_web(ws: WebSocket):
     try:
         while True:
             msg = await ws.receive_json()
+            print("web msg:", msg, flush=True)
             mtype = msg.get("type")
             device_id = msg.get("deviceId")
 

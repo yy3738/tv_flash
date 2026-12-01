@@ -1,0 +1,9 @@
+# 可选：需要域名 + HTTPS 时使用（WebSocket 自动支持）
+# 示例：docker run -d --name caddy --network host \
+#         -v ./Caddyfile:/etc/caddy/Caddyfile -v caddy_data:/data caddy:2
+#
+# 内网 / ZeroTier 直连 8080（HTTP/WS）时无需 Caddy。
+
+tv.example.com {
+    reverse_proxy 127.0.0.1:8080
+}

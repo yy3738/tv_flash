@@ -2,7 +2,10 @@
   <div class="devices">
     <div class="header">
       <span class="title">电视列表</span>
-      <el-button size="small" @click="$emit('logout')">登出</el-button>
+      <span class="actions">
+        <el-button size="small" @click="showPwd = true">改密</el-button>
+        <el-button size="small" @click="$emit('logout')">登出</el-button>
+      </span>
     </div>
 
     <el-button size="small" type="primary" style="width: 100%; margin-bottom: 8px" @click="showAdd = true">
@@ -19,7 +22,7 @@
       >
         <div class="row">
           <b>{{ d.name || d.id.slice(0, 8) }}</b>
-          <span class="actions">
+          <span class="row-actions">
             <el-tag :type="truthy(d.online) ? 'success' : 'info'" size="small">
               {{ truthy(d.online) ? '在线' : '离线' }}
             </el-tag>
@@ -41,12 +44,31 @@
         <el-button type="primary" @click="add">生成令牌</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="showPwd" title="修改密码" width="420px">
+      <el-form label-width="80px">
+        <el-form-item label="旧密码">
+          <el-input v-model="oldPwd" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="newPwd" type="password" show-password placeholder="至少 6 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="newPwd2" type="password" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showPwd = false">取消</el-button>
+        <el-button type="primary" :loading="pwdLoading" @click="doChangePwd">确认修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
-import { createDevice, deleteDevice } from '../api'
+import { ElMessage } from 'element-plus'
+import { createDevice, deleteDevice, changePassword } from '../api'
 
 defineProps({
   devices: { type: Array, default: () => [] },
@@ -57,6 +79,12 @@ const emit = defineEmits(['select', 'logout', 'refresh'])
 const showAdd = ref(false)
 const newName = ref('')
 const newToken = ref('')
+
+const showPwd = ref(false)
+const oldPwd = ref('')
+const newPwd = ref('')
+const newPwd2 = ref('')
+const pwdLoading = ref(false)
 
 function truthy(v) {
   return v === 1 || v === true
@@ -74,15 +102,40 @@ async function remove(d) {
   await deleteDevice(d.id)
   emit('refresh')
 }
+
+async function doChangePwd() {
+  if (newPwd.value.length < 6) {
+    ElMessage.warning('新密码至少 6 位')
+    return
+  }
+  if (newPwd.value !== newPwd2.value) {
+    ElMessage.warning('两次输入的新密码不一致')
+    return
+  }
+  pwdLoading.value = true
+  try {
+    await changePassword(oldPwd.value, newPwd.value)
+    ElMessage.success('密码已修改')
+    showPwd.value = false
+    oldPwd.value = ''
+    newPwd.value = ''
+    newPwd2.value = ''
+  } catch (e) {
+    ElMessage.error('修改失败：' + e.message)
+  } finally {
+    pwdLoading.value = false
+  }
+}
 </script>
 
 <style scoped>
 .devices { padding: 12px; }
 .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .title { font-weight: 600; }
+.actions { display: flex; gap: 4px; }
 .dev { margin-bottom: 8px; cursor: pointer; }
 .dev.active { border-color: var(--el-color-primary); }
 .row { display: flex; justify-content: space-between; align-items: center; }
-.actions { display: flex; align-items: center; gap: 4px; }
+.row-actions { display: flex; align-items: center; gap: 4px; }
 .token { word-break: break-all; }
 </style>

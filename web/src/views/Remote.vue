@@ -23,8 +23,15 @@
       <el-button size="small" type="danger" plain @click="kick">断开</el-button>
     </div>
 
-    <div ref="screenEl" class="screen" @click="onClick">
-      <img v-if="imgUrl" :src="imgUrl" class="shot" />
+    <div
+      ref="screenEl"
+      class="screen"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerCancel"
+    >
+      <img v-if="imgUrl" :src="imgUrl" class="shot" draggable="false" />
       <el-empty v-else description="点击「截屏」查看画面" />
     </div>
   </div>
@@ -50,6 +57,9 @@ const nextIn = ref(0)
 const paused = ref(false)
 const pausedReason = ref('')
 
+const SWIPE_THRESHOLD = 0.02 // 归一化坐标下 2% 屏宽
+const LONG_PRESS_MS = 600
+
 let sock = null
 let refreshActive = false
 let loopBusy = false
@@ -58,13 +68,16 @@ let refreshTimer = null
 let countdownTimer = null
 let pendingResolve = null
 let timeoutStreak = 0
+let gesture = null
 
 // ---------- 消息处理 ----------
 function handle(msg) {
   if (msg.kind === 'binary') {
     const buf = msg.data
-    if (buf.byteLength > 1 && new Uint8Array(buf)[0] === 0x01) {
-      const blob = new Blob([buf.slice(1)], { type: 'image/jpeg' })
+    // 帧头：[0x01=快照][0x01=JPEG / 0x02=WebP][data]
+    if (buf.byteLength > 2 && new Uint8Array(buf)[0] === 0x01) {
+      const isWebp = new Uint8Array(buf)[1] === 0x02
+      const blob = new Blob([buf.slice(2)], { type: isWebp ? 'image/webp' : 'image/jpeg' })
       if (imgUrl.value) URL.revokeObjectURL(imgUrl.value)
       imgUrl.value = URL.createObjectURL(blob)
     }
@@ -225,20 +238,92 @@ function snapshotNow() {
   }
 }
 
-// ---------- 遥控操作 ----------
-function key(k) {
-  if (sock) sock.send({ type: 'system_key', deviceId: props.device.id, key: k })
+// ---------- 触摸手势（点按 / 滑动 / 长按） ----------
+function imgRect() {
+  const img = screenEl.value && screenEl.value.querySelector('img')
+  if (!img) return null
+  return img.getBoundingClientRect()
+}
+
+function toNorm(ev, r) {
+  return {
+    x: (ev.clientX - r.left) / r.width,
+    y: (ev.clientY - r.top) / r.height,
+  }
+}
+
+function sendAction(action) {
+  if (sock) sock.send({ ...action, deviceId: props.device.id })
+}
+
+function onPointerDown(ev) {
+  const r = imgRect()
+  if (!r) return
+  const p = toNorm(ev, r)
+  if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return
+  gesture = {
+    pointerId: ev.pointerId,
+    x0: p.x,
+    y0: p.y,
+    t0: Date.now(),
+    moved: false,
+    longPressFired: false,
+    timer: null,
+  }
+  gesture.timer = setTimeout(() => {
+    if (gesture && !gesture.moved && ev.pointerId === gesture.pointerId) {
+      gesture.longPressFired = true
+      sendAction({ type: 'tap', x: gesture.x0, y: gesture.y0, durationMs: LONG_PRESS_MS })
+      snapshotNow()
+    }
+  }, LONG_PRESS_MS)
+}
+
+function onPointerMove(ev) {
+  if (!gesture || ev.pointerId !== gesture.pointerId) return
+  const r = imgRect()
+  if (!r) return
+  const p = toNorm(ev, r)
+  if (Math.abs(p.x - gesture.x0) >= SWIPE_THRESHOLD || Math.abs(p.y - gesture.y0) >= SWIPE_THRESHOLD) {
+    gesture.moved = true
+    clearTimeout(gesture.timer)
+  }
+}
+
+function onPointerUp(ev) {
+  if (!gesture || ev.pointerId !== gesture.pointerId) return
+  clearTimeout(gesture.timer)
+  const g = gesture
+  gesture = null
+  if (g.longPressFired) return
+  const r = imgRect()
+  if (!r) return
+  const p = toNorm(ev, r)
+  if (g.moved) {
+    sendAction({
+      type: 'swipe',
+      x1: g.x0,
+      y1: g.y0,
+      x2: p.x,
+      y2: p.y,
+      durationMs: Math.max(80, Date.now() - g.t0),
+    })
+  } else {
+    sendAction({ type: 'tap', x: p.x, y: p.y, durationMs: 80 })
+  }
   snapshotNow()
 }
 
-function onClick(ev) {
-  const img = screenEl.value && screenEl.value.querySelector('img')
-  if (!img) return
-  const r = img.getBoundingClientRect()
-  const x = (ev.clientX - r.left) / r.width
-  const y = (ev.clientY - r.top) / r.height
-  if (x < 0 || x > 1 || y < 0 || y > 1) return
-  if (sock) sock.send({ type: 'tap', deviceId: props.device.id, x, y })
+function onPointerCancel(ev) {
+  if (gesture && ev.pointerId === gesture.pointerId) {
+    clearTimeout(gesture.timer)
+    gesture = null
+  }
+}
+
+// ---------- 遥控操作 ----------
+function key(k) {
+  sendAction({ type: 'system_key', key: k })
   snapshotNow()
 }
 
@@ -271,6 +356,12 @@ async function kick() {
   background: #111;
   border-radius: 6px;
   overflow: hidden;
+  touch-action: none;
+  user-select: none;
 }
-.shot { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair; }
+.shot {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+  cursor: crosshair; touch-action: none; user-select: none;
+  -webkit-user-drag: none;
+}
 </style>

@@ -28,3 +28,9 @@ export const kickDevice = (id) =>
 
 export const deleteDevice = (id) =>
   api(`/api/devices/${id}`, { method: 'DELETE' })
+
+export const changePassword = (oldPassword, newPassword) =>
+  api('/api/password', {
+    method: 'POST',
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+  })

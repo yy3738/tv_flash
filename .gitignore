@@ -34,3 +34,7 @@ server/data/
 server/web_dist/
 __pycache__/
 *.pyc
+
+# 服务端运行日志
+server/*.log
+server/*.err

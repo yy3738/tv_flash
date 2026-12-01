@@ -1,0 +1,14 @@
+services:
+  tvflash:
+    build: ./server
+    container_name: tvflash
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      # 部署前务必改成自己的值
+      TVFLASH_SECRET: "change-me-to-a-long-random-string"
+      TVFLASH_ADMIN: "admin"
+      TVFLASH_PASSWORD: "admin123"
+    restart: unless-stopped
