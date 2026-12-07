@@ -3,6 +3,7 @@ package com.tvflash.remote
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
@@ -12,19 +13,28 @@ class KeepAliveService : Service() {
 
     private var client: TvClient? = null
 
+    private val stateListener: (String) -> Unit = { updateNotification() }
+
     override fun onCreate() {
         super.onCreate()
+        ConnectionState.addListener(stateListener)
         startForeground(NOTIF_ID, buildNotification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        connectFromPrefs()
+        if (intent?.action == ACTION_DISCONNECT) {
+            client?.disconnectPermanently()
+            updateNotification()
+        } else {
+            connectFromPrefs()
+        }
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        ConnectionState.removeListener(stateListener)
         client?.close()
         super.onDestroy()
     }
@@ -42,6 +52,11 @@ class KeepAliveService : Service() {
         client?.connect()
     }
 
+    private fun updateNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIF_ID, buildNotification())
+    }
+
     private fun buildNotification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
@@ -55,16 +70,27 @@ class KeepAliveService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+
+        val disconnect = Intent(this, KeepAliveService::class.java).setAction(ACTION_DISCONNECT)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getService(this, 0, disconnect, flags)
+
         return builder
-            .setContentTitle("TV Flash 运行中")
-            .setContentText("等待远程连接")
+            .setContentTitle("TV Flash")
+            .setContentText("状态：" + ConnectionState.text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开协助", pi)
             .build()
     }
 
     companion object {
         const val ACTION_RECONNECT = "com.tvflash.remote.RECONNECT"
+        const val ACTION_DISCONNECT = "com.tvflash.remote.DISCONNECT"
         private const val CHANNEL_ID = "tvflash_keepalive"
         private const val NOTIF_ID = 1001
     }

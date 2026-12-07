@@ -58,11 +58,16 @@ class TvClient(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (manualClose) return
                 onState("断开，${RECONNECT_DELAY_MS / 1000}s 后重连")
                 scheduleReconnect()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (manualClose) {
+                    onState("已断开协助")
+                    return
+                }
                 onState("已断开，${RECONNECT_DELAY_MS / 1000}s 后重连")
                 scheduleReconnect()
             }
@@ -102,6 +107,12 @@ class TvClient(
                 ScreenCaptureService.instance?.swipeNormalized(x1, y1, x2, y2, d)
             }
             "system_key" -> ScreenCaptureService.instance?.systemKey(obj.optString("key"))
+            "text" -> {
+                val v = obj.optString("value", "")
+                val enter = obj.optBoolean("enter", false)
+                val ok = ScreenCaptureService.instance?.inputText(v, enter)
+                android.util.Log.d("TvFlash", "inputText len=${v.length} enter=$enter ok=$ok")
+            }
             else -> Unit
         }
     }
@@ -161,6 +172,12 @@ class TvClient(
             // ignore
         }
         ws = null
+    }
+
+    /** 用户主动断开：关闭连接并停止自动重连；恢复需由 App 重新发起连接。 */
+    fun disconnectPermanently() {
+        close()
+        onState("已断开协助")
     }
 
     companion object {

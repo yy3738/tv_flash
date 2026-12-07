@@ -183,7 +183,7 @@ async def delete_device(device_id: str, request: Request):
 
 # ---------------- WebSocket: 浏览器 ----------------
 
-_FORWARD_KEYS = ("x", "y", "x1", "y1", "x2", "y2", "durationMs", "key", "reqId")
+_FORWARD_KEYS = ("x", "y", "x1", "y1", "x2", "y2", "durationMs", "key", "reqId", "value", "enter")
 
 
 @app.websocket("/ws/web")
@@ -213,7 +213,7 @@ async def ws_web(ws: WebSocket):
                 await hub.send_to_tv(device_id, {"type": "close_session"})
                 hub.unsubscribe(device_id, ws)
 
-            elif mtype in ("snapshot_request", "tap", "swipe", "system_key"):
+            elif mtype in ("snapshot_request", "tap", "swipe", "system_key", "text"):
                 fwd = {"type": mtype}
                 for key in _FORWARD_KEYS:
                     if key in msg:

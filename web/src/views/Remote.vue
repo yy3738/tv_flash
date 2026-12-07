@@ -16,6 +16,7 @@
       <span v-else-if="autoOn && !paused && nextIn > 0" class="hint">下一帧 {{ nextIn }}s</span>
       <span v-if="autoOn && paused" class="hint paused">已暂停：{{ pausedReason }}</span>
 
+      <el-button size="small" @click="showInput = true">输入</el-button>
       <el-button size="small" @click="snapshotNow">截屏</el-button>
       <el-button size="small" @click="key('back')">返回</el-button>
       <el-button size="small" @click="key('home')">主页</el-button>
@@ -35,6 +36,20 @@
       <img v-if="imgUrl" :src="imgUrl" class="shot" draggable="false" />
       <el-empty v-else description="点击「截屏」查看画面" />
     </div>
+
+    <el-dialog v-model="showInput" title="发送文字到被控端" width="420px">
+      <el-input
+        v-model="inputText"
+        type="textarea"
+        :rows="3"
+        placeholder="先在被控端点击输入框聚焦，再在这里发送"
+      />
+      <el-checkbox v-model="inputEnter" style="margin-top: 8px">发送后按回车</el-checkbox>
+      <template #footer>
+        <el-button @click="showInput = false">取消</el-button>
+        <el-button type="primary" @click="sendText">发送</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -58,6 +73,10 @@ const nextIn = ref(0)
 const paused = ref(false)
 const pausedReason = ref('')
 
+const showInput = ref(false)
+const inputText = ref('')
+const inputEnter = ref(false)
+
 const SWIPE_THRESHOLD = 0.02 // 归一化坐标下 2% 屏宽
 const LONG_PRESS_MS = 600
 
@@ -70,6 +89,7 @@ let countdownTimer = null
 let pendingResolve = null
 let timeoutStreak = 0
 let gesture = null
+let firstShot = true
 
 // ---------- 消息处理 ----------
 function handle(msg) {
@@ -96,8 +116,15 @@ function handle(msg) {
     else pause('设备离线')
   } else if (d.type === 'session_state') {
     online.value = d.state === 'active'
-    if (!online.value) pause('设备离线')
-    else resumeIfPaused()
+    if (!online.value) {
+      pause('设备离线')
+    } else {
+      resumeIfPaused()
+      if (firstShot) {
+        firstShot = false
+        requestSnapshot()
+      }
+    }
   }
 }
 
@@ -325,6 +352,17 @@ function onPointerCancel(ev) {
 // ---------- 遥控操作 ----------
 function key(k) {
   sendAction({ type: 'system_key', key: k })
+  snapshotNow()
+}
+
+function sendText() {
+  if (!inputText.value) {
+    ElMessage.warning('请输入文字')
+    return
+  }
+  sendAction({ type: 'text', value: inputText.value, enter: inputEnter.value })
+  showInput.value = false
+  ElMessage.success('已发送')
   snapshotNow()
 }
 

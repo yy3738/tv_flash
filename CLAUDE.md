@@ -101,6 +101,7 @@ web/  Web 前端
 
 - **坐标归一化（0~1）跨端传输**；电视端必须用**真实屏幕尺寸**（`WindowManager` bounds，含系统栏）换算，勿用 `resources.displayMetrics`（扣系统栏会偏移），绝不允许传绝对像素
 - **`dispatchGesture` 需要设备有触摸屏**：模拟器必须用像素类设备定义（pixel_4）；**电视真机可能没有触摸屏**（真机必验，见 ADR-0004）
+- 无障碍配置必须保留 `android:canRetrieveWindowContent="true"`（文字输入依赖 `rootInActiveWindow`；去掉后返回 null、功能静默失效）
 - **截图与注入依赖无障碍服务**（takeScreenshot 需 API 30、dispatchGesture 需 API 24），一次启用重启仍有效；不要改用 MediaProjection（每次重启要授权，见 ADR-0003）
 - **无 root 无法给第三方 App 注入方向键**，遥控 = 看快照点坐标 + 全局键（返回/主页/音量）
 - 快照在电视端**缩放 ≤1280、WebP q70**，并按 **~1 秒间隔排队钳制**（Android 无障碍截图有约 1s 最小间隔，过密报错码 3；密集请求排队延迟执行、不丢弃）；前端慢刷为**串行循环**，流量约 10~30KB/s，帧率上限约 **1 FPS**（真机略快，实时流需换 MediaProjection）
@@ -114,6 +115,12 @@ web/  Web 前端
 - **优先复用开源**，没有再自研（用户明确要求）
 - 自用工具：KISS、少依赖、自托管（NAS）
 - 设计先行：新功能先出设计文档（`docs/design/`）经用户确认再实现
+
+## 工具箱
+
+- `tools/verify_device.ps1` — 真机/模拟器一键体检（触摸屏/无障碍/API/白名单指引），支持 `-Serial`、`-Install`；**脚本须 UTF-8 BOM**（PS5.1）
+- `tools/verify_mobile.py` — Playwright 响应式布局冒烟（375/1280 两档 + 截图）
+- `server/test_smoke.py / test_ws.py / test_refresh.py / test_auth.py / test_gesture.py / test_text.py` — 服务端与链路测试
 
 ## 参考文档
 

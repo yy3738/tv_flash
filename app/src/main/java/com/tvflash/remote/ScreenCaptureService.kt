@@ -8,9 +8,11 @@ import android.graphics.Path
 import android.graphics.Point
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 class ScreenCaptureService : AccessibilityService() {
 
@@ -129,6 +131,52 @@ class ScreenCaptureService : AccessibilityService() {
             "vol_down" -> adjustVolume(AudioManager.ADJUST_LOWER)
             else -> false
         }
+    }
+
+    /** 向当前聚焦的输入框写入文字（需先在被控端点亮输入框）。 */
+    fun inputText(text: String, enter: Boolean): Boolean {
+        val root = rootInActiveWindow ?: run {
+            android.util.Log.d("TvFlash", "inputText: no root")
+            return false
+        }
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val target = when {
+            focused != null && focused.isEditable -> focused
+            else -> findFirstEditable(root)
+        }
+        if (target == null) {
+            android.util.Log.d("TvFlash", "inputText: no editable node")
+            return false
+        }
+        target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        val ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        android.util.Log.d(
+            "TvFlash",
+            "inputText cls=${target.className} focused=${focused != null} editable=${target.isEditable} ok=$ok"
+        )
+        if (ok && enter) {
+            // AccessibilityNodeInfo.ACTION_IME_ENTER (API 30)，部分 SDK 桩未导出该常量
+            target.performAction(0x01000000)
+        }
+        return ok
+    }
+
+    private fun findFirstEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 300) {
+            val node = queue.removeFirst()
+            visited++
+            if (node.isEditable) return node
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
     }
 
     private fun adjustVolume(direction: Int): Boolean {
