@@ -2,6 +2,7 @@ import time
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
@@ -269,6 +270,14 @@ async def ws_tv(ws: WebSocket):
 
 
 # ---------------- 静态前端 ----------------
+
+@app.get("/")
+def index():
+    index_file = WEB_DIST / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="web not built")
+    # 不缓存入口文件，保证更新后普通刷新即可加载新构建（assets 文件名带 hash）
+    return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
 
 if WEB_DIST.exists():
     app.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="web")
