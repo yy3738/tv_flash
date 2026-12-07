@@ -1,7 +1,7 @@
 <template>
   <div class="devices">
     <div class="header">
-      <span class="title">电视列表</span>
+      <span class="title">电视列表 <span class="build">v{{ BUILD }}</span></span>
       <span class="actions">
         <el-button size="small" @click="showPwd = true">改密</el-button>
         <el-button size="small" @click="$emit('logout')">登出</el-button>
@@ -75,6 +75,7 @@ defineProps({
   current: { type: String, default: '' },
 })
 const emit = defineEmits(['select', 'logout', 'refresh'])
+const BUILD = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__.slice(0, 16).replace('T', ' ') : 'dev'
 
 const showAdd = ref(false)
 const newName = ref('')
@@ -132,6 +133,7 @@ async function doChangePwd() {
 .devices { padding: 12px; }
 .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .title { font-weight: 600; }
+.build { font-size: 10px; color: #c0c4cc; font-weight: normal; }
 .actions { display: flex; gap: 4px; }
 .dev { margin-bottom: 8px; cursor: pointer; }
 .dev.active { border-color: var(--el-color-primary); }

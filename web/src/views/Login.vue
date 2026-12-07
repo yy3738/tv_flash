@@ -13,6 +13,7 @@
       </el-button>
       <el-alert v-if="error" :title="error" type="error" :closable="false" style="margin-top: 12px" />
     </el-form>
+    <div class="build">build {{ BUILD }}</div>
   </el-card>
 </template>
 
@@ -21,6 +22,7 @@ import { ref } from 'vue'
 import { login } from '../api'
 
 const emit = defineEmits(['login-success'])
+const BUILD = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__.slice(0, 16).replace('T', ' ') : 'dev'
 const username = ref('admin')
 const password = ref('')
 const loading = ref(false)
@@ -42,4 +44,5 @@ async function submit() {
 
 <style scoped>
 .login-card { width: 360px; margin: 80px auto; }
+.build { margin-top: 8px; font-size: 12px; color: #c0c4cc; text-align: center; }
 </style>

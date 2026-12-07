@@ -80,6 +80,11 @@ class TvClient(
         handler.postDelayed(reconnect, RECONNECT_DELAY_MS)
     }
 
+    /** 交互执行后主动推一帧（等 UI 稳定），页面无需等下一次轮询。 */
+    private fun scheduleActionSnapshot() {
+        handler.postDelayed({ sendSnapshot() }, ACTION_SNAPSHOT_DELAY_MS)
+    }
+
     private fun handleCommand(text: String) {
         android.util.Log.d("TvFlash", "cmd: $text")
         val obj = try {
@@ -97,6 +102,7 @@ class TvClient(
                     val ok = ScreenCaptureService.instance?.tapNormalized(x, y, d)
                     android.util.Log.d("TvFlash", "tap($x,$y,d=$d) -> $ok")
                 }
+                scheduleActionSnapshot()
             }
             "swipe" -> {
                 val x1 = obj.optDouble("x1", 0.0).toFloat()
@@ -105,13 +111,18 @@ class TvClient(
                 val y2 = obj.optDouble("y2", 0.0).toFloat()
                 val d = obj.optLong("durationMs", 200L)
                 ScreenCaptureService.instance?.swipeNormalized(x1, y1, x2, y2, d)
+                scheduleActionSnapshot()
             }
-            "system_key" -> ScreenCaptureService.instance?.systemKey(obj.optString("key"))
+            "system_key" -> {
+                ScreenCaptureService.instance?.systemKey(obj.optString("key"))
+                scheduleActionSnapshot()
+            }
             "text" -> {
                 val v = obj.optString("value", "")
                 val enter = obj.optBoolean("enter", false)
                 val ok = ScreenCaptureService.instance?.inputText(v, enter)
                 android.util.Log.d("TvFlash", "inputText len=${v.length} enter=$enter ok=$ok")
+                scheduleActionSnapshot()
             }
             else -> Unit
         }
@@ -183,6 +194,7 @@ class TvClient(
     companion object {
         private const val RECONNECT_DELAY_MS = 3000L
         private const val SNAPSHOT_MIN_INTERVAL_MS = 1000L
+        private const val ACTION_SNAPSHOT_DELAY_MS = 350L
         private const val MAX_IMAGE_WIDTH = 1280
         private const val IMAGE_QUALITY = 70
     }
