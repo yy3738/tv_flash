@@ -2,13 +2,19 @@ services:
   tvflash:
     build: ./server
     container_name: tvflash
+    # 默认只允许 NAS 本机的 Lucky 访问；不要改成 0.0.0.0:8080
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/data
     environment:
-      # 部署前务必改成自己的值
-      TVFLASH_SECRET: "change-me-to-a-long-random-string"
-      TVFLASH_ADMIN: "admin"
-      TVFLASH_PASSWORD: "admin123"
+      TVFLASH_ENV: "production"
+      TVFLASH_SECRET: "${TVFLASH_SECRET:?请先在 .env 配置随机密钥}"
+      TVFLASH_ADMIN: "${TVFLASH_ADMIN:-admin}"
+      TVFLASH_PASSWORD: "${TVFLASH_PASSWORD:?请先在 .env 配置强初始密码}"
+      TVFLASH_ALLOWED_ORIGINS: "${TVFLASH_ALLOWED_ORIGINS:?请配置 https://域名:16666}"
+      TVFLASH_TRUSTED_PROXIES: "${TVFLASH_TRUSTED_PROXIES:?请配置 Lucky 的来源 IP}"
+      TVFLASH_COOKIE_SECURE: "true"
+      # uvicorn 用它解析 X-Forwarded-For/Proto，必须与上项一致
+      FORWARDED_ALLOW_IPS: "${TVFLASH_TRUSTED_PROXIES}"
     restart: unless-stopped

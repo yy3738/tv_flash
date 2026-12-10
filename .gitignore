@@ -41,3 +41,8 @@ server/*.err
 
 # Claude Code 本地设置
 .claude/
+
+# 部署密钥
+.env
+.env.*
+!.env.example

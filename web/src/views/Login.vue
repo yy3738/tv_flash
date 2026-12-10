@@ -32,8 +32,8 @@ async function submit() {
   loading.value = true
   error.value = ''
   try {
-    await login(username.value, password.value)
-    emit('login-success')
+    const result = await login(username.value, password.value)
+    emit('login-success', result)
   } catch (e) {
     error.value = '登录失败：' + e.message
   } finally {

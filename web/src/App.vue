@@ -1,6 +1,6 @@
 <template>
   <div class="app">
-    <Login v-if="!loggedIn" @login-success="loadDevices" />
+    <Login v-if="!loggedIn" @login-success="onLogin" />
     <template v-else>
       <!-- 手机：顶部栏 + 抽屉 -->
       <header v-if="isMobile" class="topbar">
@@ -16,17 +16,20 @@
           <Devices
             :devices="devices"
             :current="current ? current.id : ''"
+            :must-change-password="mustChangePassword"
             @refresh="loadDevices"
             @select="selectDevice"
+            @password-changed="onPasswordChanged"
             @logout="doLogout"
           />
         </el-aside>
         <el-main>
           <Remote
             v-if="current"
-            :key="current.id"
+            :key="current.id + '-' + remoteGeneration"
             :device="current"
             @refresh="loadDevices"
+            @auth-expired="onAuthExpired"
           />
           <el-empty v-else description="在左侧选择一台电视" />
         </el-main>
@@ -38,17 +41,27 @@
           <Devices
             :devices="devices"
             :current="current ? current.id : ''"
+            :must-change-password="mustChangePassword"
             @refresh="loadDevices"
             @select="onSelectMobile"
+            @password-changed="onPasswordChanged"
             @logout="doLogout"
           />
         </el-drawer>
         <div class="mobile-main">
+          <Devices
+            v-if="mustChangePassword"
+            :devices="devices"
+            :current="''"
+            :must-change-password="true"
+            @password-changed="onPasswordChanged"
+          />
           <Remote
-            v-if="current"
-            :key="current.id"
+            v-else-if="current"
+            :key="current.id + '-' + remoteGeneration"
             :device="current"
             @refresh="loadDevices"
+            @auth-expired="onAuthExpired"
           />
           <el-empty v-else description="点左上角 ☰ 选择电视" />
         </div>
@@ -62,14 +75,16 @@ import { ref, onMounted } from 'vue'
 import Login from './views/Login.vue'
 import Devices from './views/Devices.vue'
 import Remote from './views/Remote.vue'
-import { listDevices, logout } from './api'
+import { listDevices, logout, getAccount } from './api'
 import { useIsMobile } from './composables/useIsMobile'
 
 const { isMobile } = useIsMobile(768)
 
 const loggedIn = ref(false)
+const mustChangePassword = ref(false)
 const devices = ref([])
 const current = ref(null)
+const remoteGeneration = ref(0)
 const drawer = ref(false)
 
 async function loadDevices() {
@@ -77,10 +92,52 @@ async function loadDevices() {
     const d = await listDevices()
     devices.value = d.devices
     loggedIn.value = true
+    mustChangePassword.value = false
     if (current.value) {
       current.value = devices.value.find((x) => x.id === current.value.id) || null
     }
-  } catch (e) {
+  } catch (error) {
+    if (error.status === 403) {
+      loggedIn.value = true
+      mustChangePassword.value = true
+      current.value = null
+    } else {
+      loggedIn.value = false
+    }
+  }
+}
+
+function onLogin(result) {
+  loggedIn.value = true
+  mustChangePassword.value = result.must_change_password
+  current.value = null
+  if (!mustChangePassword.value) loadDevices()
+}
+
+function onPasswordChanged() {
+  mustChangePassword.value = false
+  loadDevices()
+}
+
+async function onAuthExpired() {
+  await restoreSession()
+  if (!loggedIn.value) {
+    loggedIn.value = false
+    mustChangePassword.value = false
+    devices.value = []
+    current.value = null
+    drawer.value = false
+  }
+}
+
+async function restoreSession() {
+  try {
+    const result = await getAccount()
+    loggedIn.value = true
+    mustChangePassword.value = result.must_change_password
+    if (!mustChangePassword.value) await loadDevices()
+    remoteGeneration.value += 1
+  } catch (error) {
     loggedIn.value = false
   }
 }
@@ -101,12 +158,13 @@ async function doLogout() {
     /* ignore */
   }
   loggedIn.value = false
+  mustChangePassword.value = false
   devices.value = []
   current.value = null
   drawer.value = false
 }
 
-onMounted(loadDevices)
+onMounted(restoreSession)
 </script>
 
 <style>

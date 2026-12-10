@@ -8,7 +8,9 @@ async function api(path, opts = {}) {
   })
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(body.detail || res.statusText || ('HTTP ' + res.status))
+    const error = new Error(body.detail || res.statusText || ('HTTP ' + res.status))
+    error.status = res.status
+    throw error
   }
   return body
 }
@@ -18,6 +20,8 @@ export const login = (username, password) =>
 
 export const logout = () => api('/api/logout', { method: 'POST' })
 
+export const getAccount = () => api('/api/account')
+
 export const listDevices = () => api('/api/devices')
 
 export const createDevice = (name) =>
@@ -25,6 +29,9 @@ export const createDevice = (name) =>
 
 export const kickDevice = (id) =>
   api(`/api/devices/${id}/kick`, { method: 'POST' })
+
+export const resetDeviceToken = (id) =>
+  api(`/api/devices/${id}/token`, { method: 'POST' })
 
 export const deleteDevice = (id) =>
   api(`/api/devices/${id}`, { method: 'DELETE' })

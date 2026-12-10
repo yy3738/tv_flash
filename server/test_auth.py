@@ -7,6 +7,7 @@
 import os
 import tempfile
 
+os.environ["TVFLASH_ENV"] = "development"
 os.environ["TVFLASH_DATA"] = tempfile.mkdtemp(prefix="tvflash_auth_")
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -34,7 +35,7 @@ def main():
         assert r.status_code == 200, r.text
 
         # 3) 改密：旧密码错误 → 401，不修改
-        r = c.post("/api/password", json={"old_password": "bad", "new_password": "newpass1"})
+        r = c.post("/api/password", json={"old_password": "bad", "new_password": "Safe-pass-2026-test"})
         assert r.status_code == 401, r.text
 
         # 4) 改密：新密码过短 → 400
@@ -42,10 +43,10 @@ def main():
         assert r.status_code == 400, r.text
 
         # 5) 改密成功 → 新密码可登录、旧密码失败
-        r = c.post("/api/password", json={"old_password": "admin123", "new_password": "newpass1"})
+        r = c.post("/api/password", json={"old_password": "admin123", "new_password": "Safe-pass-2026-test"})
         assert r.status_code == 200, r.text
         c.post("/api/logout")
-        r = c.post("/api/login", json={"username": "admin", "password": "newpass1"})
+        r = c.post("/api/login", json={"username": "admin", "password": "Safe-pass-2026-test"})
         assert r.status_code == 200, r.text
         m._LOGIN_FAILS.clear()
         c.post("/api/logout")

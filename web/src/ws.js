@@ -33,9 +33,9 @@ export class RemoteSocket {
         this.onMessage({ kind: 'binary', data: ev.data })
       }
     }
-    ws.onclose = () => {
-      this.onStateChange({ connected: false })
-      if (this.manualClose) return
+    ws.onclose = (event) => {
+      this.onStateChange({ connected: false, code: event.code })
+      if (this.manualClose || event.code === 4401 || event.code === 4403) return
       this.retryTimer = setTimeout(() => this._open(), this.retryDelay)
       this.retryDelay = Math.min(this.retryDelay * 2, 10000)
     }

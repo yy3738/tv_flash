@@ -42,6 +42,8 @@
         v-model="inputText"
         type="textarea"
         :rows="3"
+        :maxlength="512"
+        show-word-limit
         placeholder="先在被控端点击输入框聚焦，再在这里发送"
       />
       <el-checkbox v-model="inputEnter" style="margin-top: 8px">发送后按回车</el-checkbox>
@@ -60,7 +62,7 @@ import { RemoteSocket } from '../ws'
 import { kickDevice } from '../api'
 
 const props = defineProps({ device: { type: Object, required: true } })
-const emit = defineEmits(['refresh'])
+const emit = defineEmits(['refresh', 'auth-expired'])
 
 const online = ref(props.device.online === 1 || props.device.online === true)
 const imgUrl = ref('')
@@ -125,11 +127,19 @@ function handle(msg) {
         requestSnapshot()
       }
     }
+  } else if (d.type === 'error') {
+    ElMessage.warning(d.message)
+    if (pendingResolve && d.message === 'device offline') {
+      const r = pendingResolve
+      pendingResolve = null
+      r({ ok: false, sent: false })
+    }
   }
 }
 
 function onStateChange(s) {
   if (!s.connected) stopLoop()
+  if (s.code === 4401 || s.code === 4403) emit('auth-expired')
 }
 
 // ---------- 生命周期 ----------

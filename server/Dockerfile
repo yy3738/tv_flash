@@ -13,4 +13,5 @@ ENV TVFLASH_DATA=/data
 VOLUME /data
 
 EXPOSE 8080
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# FORWARDED_ALLOW_IPS 由 compose 注入，禁止使用 *。
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]

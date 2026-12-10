@@ -9,6 +9,34 @@ class Hub:
     def __init__(self) -> None:
         self.tv: Dict[str, WebSocket] = {}
         self.subs: Dict[str, Set[WebSocket]] = {}
+        self.web: Dict[WebSocket, int] = {}
+
+    def register_web(self, ws: WebSocket, auth_version: int) -> None:
+        self.web[ws] = auth_version
+
+    def unregister_web(self, ws: WebSocket) -> None:
+        self.web.pop(ws, None)
+
+    async def close_browser_sessions(self, keep_version: int | None) -> None:
+        for ws, version in list(self.web.items()):
+            if version == keep_version:
+                continue
+            try:
+                await ws.close(code=4401)
+            except RuntimeError:
+                pass
+            finally:
+                self.web.pop(ws, None)
+
+    async def close_device(self, device_id: str, code: int = 4403) -> None:
+        ws = self.tv.get(device_id)
+        if ws is not None:
+            try:
+                await ws.close(code=code)
+            except RuntimeError:
+                pass
+            self.tv.pop(device_id, None)
+        await self.notify_status(device_id, False)
 
     # --- 电视端连接 ---
     def register_tv(self, device_id: str, ws: WebSocket) -> None:

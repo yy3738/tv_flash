@@ -23,11 +23,14 @@ class KeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
+            getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                .edit().putBoolean(PAUSED_KEY, true).apply()
             client?.disconnectPermanently()
             updateNotification()
-        } else {
-            connectFromPrefs()
+            stopSelf()
+            return START_NOT_STICKY
         }
+        connectFromPrefs()
         return START_STICKY
     }
 
@@ -41,9 +44,26 @@ class KeepAliveService : Service() {
 
     private fun connectFromPrefs() {
         val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(PAUSED_KEY, false)) {
+            client?.close()
+            client = null
+            ConnectionState.text = "已断开协助"
+            stopSelf()
+            return
+        }
         val url = prefs.getString("url", "").orEmpty()
-        val token = prefs.getString("token", "").orEmpty()
+        val token = try {
+            CredentialStore(this).readToken()
+        } catch (e: CredentialStoreException) {
+            client?.close()
+            client = null
+            ConnectionState.text = e.message ?: "令牌需要重新配置"
+            android.util.Log.e("TvFlash", "Unable to decrypt device token", e)
+            return
+        }
         if (url.isEmpty() || token.isEmpty()) {
+            client?.close()
+            client = null
             ConnectionState.text = "未配置 NAS 地址或令牌"
             return
         }
@@ -91,6 +111,7 @@ class KeepAliveService : Service() {
     companion object {
         const val ACTION_RECONNECT = "com.tvflash.remote.RECONNECT"
         const val ACTION_DISCONNECT = "com.tvflash.remote.DISCONNECT"
+        const val PAUSED_KEY = "connection_paused"
         private const val CHANNEL_ID = "tvflash_keepalive"
         private const val NOTIF_ID = 1001
     }
